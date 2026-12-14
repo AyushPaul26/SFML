@@ -10,7 +10,10 @@
 
 #include <SystemUtil.hpp>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <type_traits>
+#include <vector>
 
 TEST_CASE("[Audio] sf::InputSoundFile")
 {
@@ -233,6 +236,27 @@ TEST_CASE("[Audio] sf::InputSoundFile")
         CHECK(inputSoundFile.getDuration() == sf::microseconds(5'122'040));
         CHECK(inputSoundFile.getTimeOffset() == sf::Time::Zero);
         CHECK(inputSoundFile.getSampleOffset() == 0);
+    }
+
+    SECTION("MP3 with a trailing ID3v1 tag")
+    {
+        auto memory = loadIntoMemory("ding.mp3");
+
+        sf::InputSoundFile untagged;
+        REQUIRE(untagged.openFromMemory(memory.data(), memory.size()));
+        std::vector<std::int16_t> expected(static_cast<std::size_t>(untagged.getSampleCount()));
+        REQUIRE(untagged.read(expected.data(), expected.size()) == expected.size());
+
+        // Reuse the existing Info-tagged fixture and append one fixed-size ID3v1 tag.
+        std::array<std::byte, 128> tag{std::byte{'T'}, std::byte{'A'}, std::byte{'G'}};
+        memory.insert(memory.end(), tag.begin(), tag.end());
+
+        sf::InputSoundFile tagged;
+        REQUIRE(tagged.openFromMemory(memory.data(), memory.size()));
+        REQUIRE(tagged.getSampleCount() == expected.size());
+        std::vector<std::int16_t> decoded(expected.size());
+        REQUIRE(tagged.read(decoded.data(), decoded.size()) == decoded.size());
+        CHECK(decoded == expected);
     }
 
     SECTION("openFromStream()")
